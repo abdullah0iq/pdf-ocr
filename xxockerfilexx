@@ -1,0 +1,40 @@
+# election-extractor/Dockerfile
+FROM nvidia/cuda:11.8.0-cudnn8-runtime-ubuntu22.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+# System deps
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3.10 python3.10-dev python3-pip python3-venv \
+    tesseract-ocr tesseract-ocr-ara \
+    libgl1 libglib2.0-0 libsm6 libxrender1 libxext6 \
+    libzbar0 poppler-utils \
+    build-essential wget git ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN python3.10 -m pip install --upgrade pip wheel setuptools
+
+# Torch (CUDA 11.8)
+RUN pip install --index-url https://download.pytorch.org/whl/cu118 \
+    torch==2.2.2 torchvision==0.17.2
+
+# Project deps
+WORKDIR /app
+COPY requirements.txt /app/requirements.txt
+RUN pip install -r requirements.txt
+
+# Detectron2 prebuilt wheel matching torch 2.2 + cu118
+RUN pip install --find-links https://dl.fbaipublicfiles.com/detectron2/wheels/cu118/torch2.2/index.html detectron2==0.6
+
+# Code
+COPY src/ /app/src/
+COPY scripts/ /app/scripts/
+ENV PYTHONPATH=/app/src
+
+# Prefetch models (optional; also done lazily at runtime)
+RUN bash /app/scripts/download_models.sh || true
+
+ENTRYPOINT ["python3.10", "-m", "src.main"]

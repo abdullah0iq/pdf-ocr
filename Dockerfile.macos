@@ -1,0 +1,31 @@
+FROM ubuntu:22.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+# System deps
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3.10 python3.10-dev python3-pip python3-venv \
+    tesseract-ocr tesseract-ocr-ara \
+    libgl1 libglib2.0-0 libsm6 libxrender1 libxext6 \
+    libzbar0 poppler-utils \
+    build-essential wget git ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN python3.10 -m pip install --upgrade pip wheel setuptools
+
+# Install CPU-only PaddleOCR (NOT GPU)
+RUN pip install paddlepaddle==2.6.1
+
+# Project deps
+WORKDIR /app
+COPY requirements.macos.txt /app/requirements.txt
+RUN pip install -r requirements.txt
+
+
+COPY src/ /app/src/
+ENV PYTHONPATH=/app/src
+
+ENTRYPOINT ["python3.10", "-m", "src.main"]
